@@ -6646,42 +6646,6 @@
                 if (state.boss.shieldBlockHintTimer <= 0) {
                   state.boss.shieldBlockHintTimer = 1.2;
                   sfx.lane();
-                  spawnFloatingText('🛡️ BLOCKED!', state.boss.visualLane, state.boss.z, 36, '#22d3ee');
-                }
-              } else {
-                spawnFloatingText(`-${l.damage}`, state.boss.visualLane - 0.6, state.boss.z, 30, '#38bdf8', 6);
-              }
-            } else if (rightTurretAlive && relX > 0.34 && relX <= 1.05) {
-              consumed = true;
-              state.boss.rightTurretHp = Math.max(0, state.boss.rightTurretHp - l.damage);
-              state.boss.rightTurretFlash = 0.12;
-              sfx.bossHit();
-              spawnParticles(state.boss.visualLane + 0.65, state.boss.z, 26, '#38bdf8', 7);
-              if (state.boss.rightTurretHp <= 0) {
-                sfx.shieldBreak();
-                spawnParticles(state.boss.visualLane + 0.65, state.boss.z, 26, '#fde047', 16);
-                spawnFloatingText('💥 ПРАВА ТУРЕЛЬ!', state.boss.visualLane + 0.6, state.boss.z, 34, '#38bdf8');
-                if (state.boss.leftTurretHp <= 0) {
-                  state.boss.stunTimer = 3.0;
-                  state.boss.shieldActive = false;
-                  state.screenShake = 7;
-                  sfx.bossShieldBreak();
-                  haptic('notification', 'success');
-                  triggerFoxReaction('⚡', '#fde047', 1.25);
-                  showBanner('💫 БОС ОГЛУШЕНИЙ НА 3с! ПОДВІЙНА ШКОДА (×2)!', 2.6, '#fde047');
-                  spawnFloatingText('💫 STUN ×2 DMG!', state.boss.visualLane, state.boss.z, 40, '#fde047', 8);
-                }
-              } else {
-                spawnFloatingText(`-${l.damage}`, state.boss.visualLane + 0.6, state.boss.z, 30, '#38bdf8', 6);
-              }
-            } else if (Math.abs(relX) < 0.58) {
-              consumed = true;
-              if (state.boss.shieldActive && state.boss.stunTimer <= 0) {
-                // Щит боса блокує звичайні лазери
-                spawnParticles(state.boss.visualLane, state.boss.z, 26, '#22d3ee', 5);
-                if (state.boss.shieldBlockHintTimer <= 0) {
-                  state.boss.shieldBlockHintTimer = 1.2;
-                  sfx.lane();
                   spawnFloatingText('🛡️ БЛОК', state.boss.visualLane, state.boss.z, 36, '#22d3ee');
                 }
               } else {
@@ -6689,6 +6653,7 @@
                 const finalDmg = l.damage * dmgMult;
                 state.boss.hp -= finalDmg;
                 state.boss.hitFlash = 0.12;
+                if (bossHpFillEl) bossHpFillEl.style.width = `${Math.max(0, (state.boss.hp / Math.max(1, state.boss.maxHp)) * 100)}%`;
                 sfx.bossHit();
                 const isCritHit = finalDmg >= 2;
                 spawnFloatingText(
@@ -7532,7 +7497,6 @@
           renderBaseScreen();
         };
         baseModulesListEl.addEventListener('click', onBaseTap);
-        baseModulesListEl.addEventListener('touchstart', onBaseTap, { passive: false });
       }
 
       // ==========================================
@@ -7833,7 +7797,6 @@
           }
         };
         achievementsListEl.addEventListener('click', onAchTap);
-        achievementsListEl.addEventListener('touchstart', onAchTap, { passive: false });
       }
 
       function activateHeadstartBoost() {
@@ -8295,7 +8258,6 @@
           renderShop();
         };
         btn.addEventListener('click', switchTab);
-        btn.addEventListener('touchstart', switchTab, { passive: false });
       });
 
       if (shopListEl) {
@@ -8412,7 +8374,6 @@
           renderShop();
         };
         shopListEl.addEventListener('click', onShopTap);
-        shopListEl.addEventListener('touchstart', onShopTap, { passive: false });
       }
 
       // ==========================================
@@ -8463,7 +8424,6 @@
           startGame(lvl, false);
         };
         levelsGridEl.addEventListener('click', onLvlTap);
-        levelsGridEl.addEventListener('touchstart', onLvlTap, { passive: false });
       }
 
       function renderQuests() {
@@ -8523,7 +8483,6 @@
           }
         };
         questsListEl.addEventListener('click', onQuestTap);
-        questsListEl.addEventListener('touchstart', onQuestTap, { passive: false });
       }
 
       function renderLeaderboard() {
@@ -9019,7 +8978,6 @@
           handler();
         };
         el.addEventListener('click', safeTrigger);
-        el.addEventListener('pointerdown', safeTrigger);
       }
 
       bindActionButton('startBtn', () => startGame(playerProgress.unlockedLevel, false));

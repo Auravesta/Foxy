@@ -43,6 +43,7 @@
       font-family: 'Exo 2', -apple-system, BlinkMacSystemFont, sans-serif;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
+      overscroll-behavior: none;
       letter-spacing: 0.02em;
       overflow: hidden;
       display: flex;
@@ -1599,6 +1600,11 @@
         if (tg) {
           tg.ready();
           tg.expand();
+          try {
+            if (typeof tg.isVersionAtLeast !== 'function' || tg.isVersionAtLeast('7.7')) {
+              tg.disableVerticalSwipes();
+            }
+          } catch (e) {}
         }
       } catch (e) {}
 

@@ -240,6 +240,27 @@
     .event-badge b { color: #fde047; }
     .dc-btn-sub { display: block; margin-top: 3px; font-size: 9px; font-weight: 700; opacity: 0.9; letter-spacing: 0; }
 
+    .grade-box { display: flex; align-items: center; gap: 14px; margin: 4px 0 10px; padding: 8px 16px;
+      border: 2px solid rgba(192,132,252,0.6); border-radius: 12px; background: rgba(30,10,60,0.6); }
+    .grade-letter { font-size: 54px; font-weight: 900; line-height: 1; width: 64px; text-align: center;
+      text-shadow: 0 0 16px currentColor, 0 3px 0 rgba(0,0,0,0.5); animation: gradePop 0.55s ease-out; }
+    .grade-info { font-size: 10px; font-weight: 800; line-height: 1.6; color: #e9d5ff; text-align: left; }
+    @keyframes gradePop { 0% { transform: scale(2.6); opacity: 0; } 60% { transform: scale(0.9); opacity: 1; } 100% { transform: scale(1); } }
+    @keyframes hudPop { 0% { transform: scale(1); } 40% { transform: scale(1.4); } 100% { transform: scale(1); } }
+    .hud-pop { display: inline-block; animation: hudPop 0.25s ease-out; }
+
+    .rar-badge { display: inline-block; margin-left: 6px; padding: 1px 4px; border: 1px solid; border-radius: 4px;
+      font-size: 7.5px; font-weight: 800; letter-spacing: 0.4px; vertical-align: middle; }
+    .shop-card.rar-rare { box-shadow: 0 0 6px rgba(56,189,248,0.35); }
+    .shop-card.rar-epic { box-shadow: 0 0 8px rgba(192,132,252,0.5); }
+    .shop-card.rar-legendary { box-shadow: 0 0 10px rgba(251,191,36,0.6); background: linear-gradient(135deg, rgba(60,38,8,0.92), rgba(24,15,62,0.92)); }
+    .shop-card.previewing { outline: 2px dashed #ffffff; outline-offset: 2px; }
+    .shop-card[data-preview] { cursor: pointer; }
+    .shop-preview { width: 100%; max-width: 300px; height: 200px; border: 2px solid #6d28d9; border-radius: 12px;
+      margin-bottom: 4px; background: #0b0720; box-shadow: 0 0 14px rgba(109,40,217,0.45); }
+    .shop-preview-hint { font-size: 9px; font-weight: 700; color: #c4b5fd; margin-bottom: 6px; text-align: center; }
+    .scroll-list.with-preview { max-height: 30vh; }
+
     /* Індикатор Комбо */
     #combo-hud {
       margin-top: 5px;
@@ -1522,6 +1543,8 @@
         <span>★ <span id="shopStarsBank">0</span></span>
         <span class="wallet-blue">💎 <span id="shopBlueBank">0</span></span>
       </div>
+      <canvas id="shopPreviewCanvas" class="shop-preview hidden"></canvas>
+      <div id="shopPreviewHint" class="shop-preview-hint hidden">👆 Тапни картку, щоб приміряти її на лисичці</div>
       <div class="shop-tabs">
         <button type="button" class="shop-tab-btn active" data-shop-tab="boosters">⚡ ПОКРАЩ.</button>
         <button type="button" class="shop-tab-btn" data-shop-tab="skins">🦊 СКІНИ</button>
@@ -1603,6 +1626,14 @@
     <!-- Екран завершення гри -->
     <div id="gameOverScreen" class="overlay hidden">
       <div class="title-glow" style="color:#fda4af;">ЗІТКНЕННЯ!</div>
+      <div id="gradeBox" class="grade-box">
+        <div id="gradeLetter" class="grade-letter">C</div>
+        <div class="grade-info">
+          <div id="gradeLine1">—</div>
+          <div id="gradeLine2">—</div>
+          <div id="gradeLine3" style="color:#67e8f9;"></div>
+        </div>
+      </div>
       <div class="stats-grid">
         <div>РАХУНОК: <span id="finalScore" style="color:#38bdf8;">0</span></div>
         <div>ЗА ЗАБІГ: <span id="finalStars" style="color:#fde047;">+0 ★</span> <span id="finalBlue" style="color:#38bdf8;">+0 💎</span></div>
@@ -1654,7 +1685,7 @@
       // CANVAS ТА АДАПТИВНІ РОЗМІРИ
       // ==========================================
       const canvas = document.getElementById('gameCanvas');
-      const ctx = canvas.getContext('2d');
+      let ctx = canvas.getContext('2d');
       const BASE_WIDTH = 420;
       let BASE_HEIGHT = 746;
 
@@ -3527,6 +3558,11 @@
         laserFireTimer: 0,
         foxBossShotTimer: 0,
         dailyChallenge: null,
+        slowMoTimer: 0,
+        nearMissCooldown: 0,
+        nearMissStreak: 0,
+        nearMissTimer: 0,
+        nearMissCount: 0,
         dcBossesDefeated: 0,
         dcNextBossTimer: 0,
         dcBoardRespawn: 0,
@@ -5517,8 +5553,10 @@
         ctx.restore();
       }
 
+      let PREVIEW_ACTIVE = false;
+
       function emitGlowParticle(x, y, vx, vy, color, size, life) {
-        if (state.particles.length > 260) return;
+        if (PREVIEW_ACTIVE || state.particles.length > 260) return;
         state.particles.push({ x, y, vx, vy, life, size, color, glow: true });
       }
 
@@ -6325,6 +6363,7 @@
 
         state.entities = state.entities.filter(e => e.type === 'star' || e.type === 'blue_star');
         state.lasers = [];
+        state.slowMoTimer = 0.9;
         if (state.dailyChallenge && state.dailyChallenge.id === 'triple_boss') {
           state.dcBossesDefeated += 1;
           const dcTotal = state.dailyChallenge.bossLevels.length;
@@ -6922,6 +6961,8 @@
 
         // Рух Лисички та динамічний нахил камери (~3° під час перелаштувань на ховерборді)
         if (state.jumpBuffer > 0) state.jumpBuffer -= dt;
+        if (state.nearMissCooldown > 0) state.nearMissCooldown -= dt;
+        if (state.nearMissTimer > 0) state.nearMissTimer -= dt;
         fox.visualX += (fox.lane - fox.visualX) * Math.min(1, dt * LANE_SMOOTH);
 
         // Ковзання по Енергетичній Рейці (Лисичка одразу стає ЗВЕРХУ на рейку!)
@@ -7446,6 +7487,15 @@
             if (Math.random() < 0.4) spawnParticles(ent.lane, ent.z, 12, '#38bdf8', 1);
           }
 
+          // 😮 «На волосині»: проскочив впритул до перешкоди
+          if (!isTutorial && !ent.nearMissed && NEAR_MISS_TYPES.has(ent.type) && ent.z <= 0.26 && ent.z >= 0.04 && !isJetpacking && fox.jetpackY < 18 && !state.grindingRail) {
+            const nmDist = Math.abs(ent.lane - fox.visualX);
+            if (nmDist >= 0.44 && nmDist < 0.82) {
+              ent.nearMissed = true;
+              registerNearMiss();
+            }
+          }
+
           if (ent.z <= 0.13 && ent.z >= 0.02) {
             const sameLane = Math.abs(ent.lane - fox.visualX) < 0.42;
             if (sameLane) {
@@ -7846,8 +7896,22 @@
 
       function updateHUD() {
         if (scoreEl) scoreEl.textContent = Math.floor(state.score).toLocaleString('uk-UA');
-        if (starsEl) starsEl.textContent = state.stars;
-        if (runBlueValEl) runBlueValEl.textContent = state.blueStarsCollected;
+        if (starsEl) {
+          if (state.stars > (starsEl._last || 0)) {
+            const par = starsEl.parentElement;
+            if (par) { par.classList.remove('hud-pop'); void par.offsetWidth; par.classList.add('hud-pop'); }
+          }
+          starsEl._last = state.stars;
+          starsEl.textContent = state.stars;
+        }
+        if (runBlueValEl) {
+          if (state.blueStarsCollected > (runBlueValEl._last || 0)) {
+            const par = runBlueValEl.parentElement;
+            if (par) { par.classList.remove('hud-pop'); void par.offsetWidth; par.classList.add('hud-pop'); }
+          }
+          runBlueValEl._last = state.blueStarsCollected;
+          runBlueValEl.textContent = state.blueStarsCollected;
+        }
 
         if (headstartOverlayBtn) {
           if (state.running && !state.paused && state.headstartWindowTimer > 0 && !state.headstartActive) {
@@ -8728,6 +8792,139 @@
       const shopListEl = document.getElementById('shopList');
       let currentShopTab = 'boosters';
 
+      // ==========================================
+      // РІДКІСНІСТЬ ТА ЖИВЕ ПРЕВ'Ю У МАГАЗИНІ
+      // ==========================================
+      const RARITY = {
+        common: { key: 'common', name: 'ЗВИЧАЙНИЙ', color: '#9ca3af' },
+        rare: { key: 'rare', name: 'РІДКІСНИЙ', color: '#38bdf8' },
+        epic: { key: 'epic', name: 'ЕПІЧНИЙ', color: '#c084fc' },
+        legendary: { key: 'legendary', name: 'ЛЕГЕНДАРНИЙ', color: '#fbbf24' }
+      };
+      const ITEM_RARITY = {
+        skin: { classic: 'common', cyber: 'rare', gold: 'epic', fire: 'legendary', galaxy: 'legendary' },
+        board: { classic: 'common', star: 'rare', fire: 'epic', antigrav: 'legendary' },
+        companion: { owl: 'rare', comet: 'rare', phoenix: 'epic', dragon: 'epic', shield_bot: 'legendary' },
+        trail: { none: 'common', rainbow: 'rare', stardust: 'rare', fire: 'epic', matrix: 'epic' }
+      };
+      function rarityOf(kind, id) {
+        return RARITY[(ITEM_RARITY[kind] || {})[id] || 'common'];
+      }
+      function rarityBadge(kind, id) {
+        const r = rarityOf(kind, id);
+        return `<span class="rar-badge" style="color:${r.color};border-color:${r.color};">${r.name}</span>`;
+      }
+
+      const shopPreviewCanvas = document.getElementById('shopPreviewCanvas');
+      const shopPreviewHint = document.getElementById('shopPreviewHint');
+      const shopPreviewCtx = shopPreviewCanvas ? shopPreviewCanvas.getContext('2d') : null;
+      const shopPreviewPick = { skin: null, board: null, companion: null, trail: null };
+      const SHOP_PREVIEW_W = 300;
+      const SHOP_PREVIEW_H = 200;
+      let shopPreviewReady = false;
+
+      function makePreviewTrail(trailId, tNow) {
+        if (!trailId || trailId === 'none') return [];
+        const nodes = [];
+        const N = 22;
+        for (let i = 0; i < N; i++) {
+          let color = '#ffffff';
+          let core = '#ffffff';
+          if (trailId === 'rainbow') { color = `hsl(${Math.floor((tNow * 0.12 + i * 14) % 360)},95%,60%)`; }
+          else if (trailId === 'fire') { color = i % 2 ? '#f97316' : '#ef4444'; core = '#fde047'; }
+          else if (trailId === 'stardust') { color = i % 2 ? '#a5b4fc' : '#c4b5fd'; }
+          else if (trailId === 'matrix') { color = '#22c55e'; core = '#bbf7d0'; }
+          nodes.push({
+            lane: Math.sin(tNow * 0.004 + i * 0.35) * 0.05,
+            z: 0.078 - i * 0.003,
+            alt: 3,
+            life: 1 - i / N,
+            maxLife: 1,
+            color,
+            coreColor: core
+          });
+        }
+        return nodes;
+      }
+
+      function renderShopPreview() {
+        if (!shopPreviewCanvas || !shopPreviewCtx || !shopScreen || shopScreen.classList.contains('hidden')) return;
+        if (!['skins', 'boards', 'companions', 'trails'].includes(currentShopTab)) return;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        if (!shopPreviewReady) {
+          shopPreviewCanvas.width = Math.round(SHOP_PREVIEW_W * dpr);
+          shopPreviewCanvas.height = Math.round(SHOP_PREVIEW_H * dpr);
+          shopPreviewReady = true;
+        }
+        const pctx = shopPreviewCtx;
+        const mainCtx = ctx;
+        const tNow = performance.now();
+        const saved = {
+          skin: playerProgress.equippedSkin,
+          board: playerProgress.equippedBoard,
+          comp: playerProgress.equippedCompanion,
+          trail: playerProgress.equippedTrail,
+          fox: { lane: fox.lane, visualX: fox.visualX, y: fox.y, jetpackY: fox.jetpackY, isSliding: fox.isSliding, isJumping: fox.isJumping },
+          boosters: state.boosters,
+          flip: state.gravityFlipTimer,
+          ribbon: state.trailRibbon
+        };
+        ctx = pctx;
+        PREVIEW_ACTIVE = true;
+        try {
+          pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          pctx.globalCompositeOperation = 'source-over';
+          pctx.globalAlpha = 1;
+          const bg = pctx.createLinearGradient(0, 0, 0, SHOP_PREVIEW_H);
+          bg.addColorStop(0, '#1a0b3d');
+          bg.addColorStop(1, '#07041a');
+          pctx.fillStyle = bg;
+          pctx.fillRect(0, 0, SHOP_PREVIEW_W, SHOP_PREVIEW_H);
+          // зорі
+          for (let i = 0; i < 28; i++) {
+            const sx = (i * 97.3) % SHOP_PREVIEW_W;
+            const sy = (i * 53.7) % (SHOP_PREVIEW_H * 0.6);
+            pctx.fillStyle = `rgba(255,255,255,${0.25 + 0.3 * Math.abs(Math.sin(tNow * 0.002 + i))})`;
+            pctx.fillRect(sx, sy, 1.5, 1.5);
+          }
+
+          playerProgress.equippedSkin = shopPreviewPick.skin || saved.skin;
+          playerProgress.equippedBoard = shopPreviewPick.board || saved.board;
+          playerProgress.equippedCompanion = shopPreviewPick.companion || saved.comp;
+          playerProgress.equippedTrail = shopPreviewPick.trail || saved.trail || 'none';
+          fox.lane = 0; fox.visualX = 0; fox.y = 0; fox.jetpackY = 0; fox.isSliding = false; fox.isJumping = false;
+          state.gravityFlipTimer = 0;
+          state.boosters = Object.assign({}, saved.boosters, { board: currentShopTab === 'boards' ? BOARD_DURATION : 0, jetpack: 0 });
+          state.trailRibbon = makePreviewTrail(playerProgress.equippedTrail, tNow);
+
+          const anchor = project(0, 0.08);
+          pctx.save();
+          pctx.beginPath();
+          pctx.rect(0, 0, SHOP_PREVIEW_W, SHOP_PREVIEW_H);
+          pctx.clip();
+          pctx.translate(SHOP_PREVIEW_W / 2 - 16, SHOP_PREVIEW_H * 0.7);
+          pctx.scale(1.5, 1.5);
+          pctx.translate(-anchor.x, -anchor.y);
+          drawGlowBlob(anchor.x, anchor.y + 2, 38, 9, '#6d28d9', 0.4);
+          drawTrailRibbon(0);
+          drawFox();
+          drawCompanion();
+          pctx.restore();
+        } finally {
+          playerProgress.equippedSkin = saved.skin;
+          playerProgress.equippedBoard = saved.board;
+          playerProgress.equippedCompanion = saved.comp;
+          playerProgress.equippedTrail = saved.trail;
+          fox.lane = saved.fox.lane; fox.visualX = saved.fox.visualX; fox.y = saved.fox.y; fox.jetpackY = saved.fox.jetpackY;
+          fox.isSliding = saved.fox.isSliding; fox.isJumping = saved.fox.isJumping;
+          state.boosters = saved.boosters;
+          state.gravityFlipTimer = saved.flip;
+          state.trailRibbon = saved.ribbon;
+          ctx = mainCtx;
+          PREVIEW_ACTIVE = false;
+        }
+      }
+
       const chestModal = document.getElementById('chestModal');
       const chestModalTitle = document.getElementById('chestModalTitle');
       const chestAnimIcon = document.getElementById('chestAnimIcon');
@@ -8886,9 +9083,9 @@
             else btn = `<button type="button" class="shop-buy-btn ${skinInStars ? '' : 'blue-price'}" data-shop-action="buy_skin_${skin.id}" ${canBuy ? '' : 'disabled'}>${skinInStars ? '★' : '💎'} ${skin.price}</button>`;
 
             html += `
-              <div class="shop-card ${equipped ? 'equipped' : ''}" style="border-color:${skin.accent};">
+              <div class="shop-card rar-${rarityOf('skin', skin.id).key} ${equipped ? 'equipped' : ''} ${shopPreviewPick.skin === skin.id ? 'previewing' : ''}" data-preview="skin:${skin.id}" style="border-color:${rarityOf('skin', skin.id).color};">
                 <div class="shop-info">
-                  <div class="shop-title" style="color:${skin.accent};">🦊 ${skin.name}</div>
+                  <div class="shop-title" style="color:${skin.accent};">🦊 ${skin.name}${rarityBadge('skin', skin.id)}</div>
                   <div class="shop-meta">${skin.desc}</div>
                 </div>
                 ${btn}
@@ -8905,9 +9102,9 @@
             else btn = `<button type="button" class="shop-buy-btn blue-price" data-shop-action="buy_board_model_${b.id}" ${canBuy ? '' : 'disabled'}>💎 ${b.price}</button>`;
 
             html += `
-              <div class="shop-card ${equipped ? 'equipped' : ''}" style="border-color:${b.accent};">
+              <div class="shop-card rar-${rarityOf('board', b.id).key} ${equipped ? 'equipped' : ''} ${shopPreviewPick.board === b.id ? 'previewing' : ''}" data-preview="board:${b.id}" style="border-color:${rarityOf('board', b.id).color};">
                 <div class="shop-info">
-                  <div class="shop-title" style="color:${b.accent};">🛹 ${b.name}</div>
+                  <div class="shop-title" style="color:${b.accent};">🛹 ${b.name}${rarityBadge('board', b.id)}</div>
                   <div class="shop-meta">${b.desc}</div>
                 </div>
                 ${btn}
@@ -8927,9 +9124,9 @@
             else btn = `<button type="button" class="shop-buy-btn ${isBlue ? 'blue-price' : ''}" data-shop-action="buy_comp_${c.id}" ${canBuy ? '' : 'disabled'}>${isBlue ? '💎' : '★'} ${c.price}</button>`;
 
             html += `
-              <div class="shop-card ${equipped ? 'equipped' : ''}" style="border-color:${c.accent};">
+              <div class="shop-card rar-${rarityOf('companion', c.id).key} ${equipped ? 'equipped' : ''} ${shopPreviewPick.companion === c.id ? 'previewing' : ''}" data-preview="companion:${c.id}" style="border-color:${rarityOf('companion', c.id).color};">
                 <div class="shop-info">
-                  <div class="shop-title" style="color:${c.accent};">${c.icon} ${c.name}</div>
+                  <div class="shop-title" style="color:${c.accent};">${c.icon} ${c.name}${rarityBadge('companion', c.id)}</div>
                   <div class="shop-meta">${c.desc}</div>
                 </div>
                 ${btn}
@@ -8949,9 +9146,9 @@
             else btn = `<button type="button" class="shop-buy-btn ${isBlue ? 'blue-price' : ''}" data-shop-action="buy_trail_${tr.id}" ${canBuy ? '' : 'disabled'}>${isBlue ? '💎' : '★'} ${tr.price}</button>`;
 
             html += `
-              <div class="shop-card ${equipped ? 'equipped' : ''}" style="border-color:${tr.accent};">
+              <div class="shop-card rar-${rarityOf('trail', tr.id).key} ${equipped ? 'equipped' : ''} ${shopPreviewPick.trail === tr.id ? 'previewing' : ''}" data-preview="trail:${tr.id}" style="border-color:${rarityOf('trail', tr.id).color};">
                 <div class="shop-info">
-                  <div class="shop-title" style="color:${tr.accent};">${tr.icon} ${tr.name}</div>
+                  <div class="shop-title" style="color:${tr.accent};">${tr.icon} ${tr.name}${rarityBadge('trail', tr.id)}</div>
                   <div class="shop-meta">${tr.desc}</div>
                 </div>
                 ${btn}
@@ -8959,6 +9156,10 @@
           }
         }
 
+        const showPreview = ['skins', 'boards', 'companions', 'trails'].includes(currentShopTab);
+        if (shopPreviewCanvas) shopPreviewCanvas.classList.toggle('hidden', !showPreview);
+        if (shopPreviewHint) shopPreviewHint.classList.toggle('hidden', !showPreview);
+        shopListEl.classList.toggle('with-preview', showPreview);
         shopListEl.innerHTML = html;
       }
 
@@ -8977,7 +9178,19 @@
         let lastShopTap = 0;
         const onShopTap = (e) => {
           const btn = e.target && e.target.closest('button[data-shop-action]');
-          if (!btn || btn.disabled) return;
+          if (!btn) {
+            const card = e.target && e.target.closest('.shop-card[data-preview]');
+            if (card) {
+              const parts = (card.getAttribute('data-preview') || '').split(':');
+              if (parts.length === 2 && Object.prototype.hasOwnProperty.call(shopPreviewPick, parts[0])) {
+                shopPreviewPick[parts[0]] = shopPreviewPick[parts[0]] === parts[1] ? null : parts[1];
+                sfx.lane();
+                renderShop();
+              }
+            }
+            return;
+          }
+          if (btn.disabled) return;
           e.preventDefault();
           e.stopPropagation();
           const now = Date.now();
@@ -9361,6 +9574,7 @@
       function openShop(fromLevelComplete = false) {
         sfx.init();
         returnToLevelCompleteFromShop = Boolean(fromLevelComplete);
+        shopPreviewPick.skin = null; shopPreviewPick.board = null; shopPreviewPick.companion = null; shopPreviewPick.trail = null;
         renderShop();
         hideAllOverlays();
         if (shopScreen) shopScreen.classList.remove('hidden');
@@ -9511,6 +9725,11 @@
         state.dcBossesDefeated = 0;
         state.dcNextBossTimer = 7.0;
         state.dcBoardRespawn = 0;
+        state.slowMoTimer = 0;
+        state.nearMissCooldown = 0;
+        state.nearMissStreak = 0;
+        state.nearMissTimer = 0;
+        state.nearMissCount = 0;
         if (dailyDef) {
           state.endlessMode = false;
           state.levelGoal = dailyDef.goalScore || 999999999;
@@ -9593,6 +9812,56 @@
           setTxt('lvlCompleteScore', updScore.toLocaleString('uk-UA'));
           if (levelCompleteScreen) levelCompleteScreen.classList.remove('hidden');
         });
+      }
+
+      // ==========================================
+      // «НА ВОЛОСИНІ» ТА ОЦІНКА ЗАБІГУ
+      // ==========================================
+      const NEAR_MISS_TYPES = new Set(['low', 'tall', 'high', 'ice_asteroid', 'drone', 'ship_low', 'ship_high']);
+
+      function registerNearMiss() {
+        if (state.nearMissCooldown > 0) return;
+        state.nearMissCooldown = 0.5;
+        state.nearMissStreak = state.nearMissTimer > 0 ? Math.min(5, state.nearMissStreak + 1) : 1;
+        state.nearMissTimer = 3.0;
+        state.nearMissCount += 1;
+        const streak = state.nearMissStreak;
+        const coins = awardRunCoins(streak);
+        const pts = 100 * streak * (state.boosters.x2 > 0 ? 2 : 1);
+        state.score += pts;
+        state.screenShake = Math.max(state.screenShake, 2);
+        sfx.star(Math.min(4, 1 + streak));
+        haptic('impact', 'light');
+        spawnFloatingText(streak > 1 ? `😮 NEAR MISS ×${streak}! +${coins}★` : `😮 NEAR MISS! +${coins}★`, fox.visualX, 0.14, 46, '#22d3ee', 9);
+        spawnParticles(fox.visualX, 0.1, 18, '#22d3ee', 10);
+      }
+
+      function computeRunGrade(score, prevBest) {
+        const ref = Math.max(prevBest || 0, 3000);
+        const ratio = score / ref;
+        const tiers = [['S', 1.0], ['A', 0.75], ['B', 0.45], ['C', 0]];
+        const idx = tiers.findIndex((t) => ratio >= t[1]);
+        const next = idx > 0 ? tiers[idx - 1] : null;
+        const need = next ? Math.max(1, Math.ceil(ref * next[1]) - score) : 0;
+        return { grade: tiers[idx][0], ratio, next: next ? next[0] : null, need };
+      }
+
+      function showRunGrade(finalScore, prevBest) {
+        const g = computeRunGrade(finalScore, prevBest);
+        const colors = { S: '#fde047', A: '#4ade80', B: '#38bdf8', C: '#fda4af' };
+        const letter = document.getElementById('gradeLetter');
+        if (letter) {
+          letter.textContent = g.grade;
+          letter.style.color = colors[g.grade];
+          letter.style.animation = 'none';
+          void letter.offsetWidth;
+          letter.style.animation = '';
+        }
+        const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+        if (finalScore > prevBest) setTxt('gradeLine1', prevBest > 0 ? '🏆 НОВИЙ РЕКОРД!' : '🏆 ПЕРШИЙ РЕКОРД!');
+        else setTxt('gradeLine1', `${Math.round(g.ratio * 100)}% ВІД ТВОГО РЕКОРДУ`);
+        setTxt('gradeLine2', g.next ? `ДО ОЦІНКИ «${g.next}»: ЩЕ ${g.need.toLocaleString('uk-UA')} ОЧОК` : '⭐ МАКСИМАЛЬНА ОЦІНКА!');
+        setTxt('gradeLine3', state.nearMissCount > 0 ? `😮 NEAR MISS: ${state.nearMissCount}` : '');
       }
 
       function completeDailyChallenge() {
@@ -9754,9 +10023,11 @@
         playerProgress.totalBlueStars += state.blueStarsCollected;
 
         const finalScore = Math.floor(state.score);
+        const prevBestScore = playerProgress.bestScore || 0;
         recordScoreRecords(finalScore);
         saveProgress();
         refreshBankUI();
+        showRunGrade(finalScore, prevBestScore);
 
         const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
         setTxt('finalScore', finalScore.toLocaleString('uk-UA'));
@@ -10270,7 +10541,12 @@
           }
         }
 
-        update(dt);
+        let simDt = dt;
+        if (state.slowMoTimer > 0) {
+          state.slowMoTimer -= dt;
+          simDt = dt * 0.35;
+        }
+        update(simDt);
         render();
         sfx.updateMusic(
           dt,
@@ -10285,6 +10561,7 @@
           state.endlessMode
         );
         updateMenuMusic();
+        renderShopPreview();
 
         requestAnimationFrame(gameLoop);
       }
